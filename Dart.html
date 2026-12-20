@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="hu">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#80dff3">
+<title>DART – Állati mentőakció</title>
+<link rel="stylesheet" href="dart.css">
+<main id="home">
+  <div id="brand">
+    <h1 aria-label="DART"><b>D</b><b>A</b><b>R</b><b>T</b></h1>
+    <div class="ribbon">Állati mentőakció</div>
+    <div id="trio"><i class="pet dog"></i><i class="pet bunny"></i><i class="pet cat"></i></div>
+  </div>
+  <nav>
+    <button id="play" class="primary"></button>
+    <button id="fresh" hidden>Új játék</button>
+    <div class="pair"><button id="pets">Kisállataim</button><button id="records">Eredményeim</button></div>
+    <button id="rules">Játékszabályok</button>
+  </nav>
+</main>
+<div id="settings"><button id="config" aria-label="Beállítások"></button><button id="musicToggle" aria-label="Zene"></button><button id="mute" aria-label="Hangeffektek"></button></div>
+<section id="game" hidden>
+  <header>
+    <button id="pause" aria-label="Szünet"></button>
+    <div id="level"></div><div id="lives"></div>
+    <div id="clock"></div><div id="points"></div>
+  </header>
+  <div id="board">
+    <canvas aria-label="Nyilak. Koppints egy szabad útvonalú nyílra!"></canvas>
+    <i id="animal" class="pet"></i>
+  </div>
+  <footer>
+    <button id="hint" aria-label="Segítség"></button>
+    <div id="remaining"></div>
+    <button id="minus" aria-label="Kicsinyítés">−</button>
+    <button id="fit" aria-label="Teljes pálya"></button>
+    <button id="plus" aria-label="Nagyítás">+</button>
+  </footer>
+</section>
+<dialog id="modal"></dialog>
+<script src="board.js"></script>
+<script src="sound.js"></script>
+<script src="dart.js"></script>
+</html>
