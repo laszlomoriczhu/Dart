@@ -157,6 +157,8 @@ function enter(){
  $('home').hidden=true;$('game').hidden=false
  $('settings').classList.add('playing')
  $('animal').style.cssText=petStyle(state.level-1)
+ petMotion.pet.select(state.level-1)
+ $('animal').querySelector('.affection')?.remove()
  mode='active';layout();resize();hud();resumeGame()
  if(state.status==='lost')lost()
  if(state.status==='won')won()
@@ -263,6 +265,18 @@ $('minus').onclick=()=>zoom(scale/1.5)
 function tap(x,y){
  if(mode!=='active'||motion)return
  const [gx,gy]=[x,y].map((v,i)=>(v-side/2-pan[i])/unit+(board.n>>1))
+ if(maki.hidden&&Math.hypot(gx-(board.n>>1),gy-(board.n>>1))<board.r+.45){
+   petMotion.pet.react('love')
+   const host=$('animal')
+   if(!host.querySelector('.affection')){
+     const heart=document.createElement('span')
+     heart.className='affection'
+     heart.innerHTML=icon('heart')
+     host.append(heart)
+     heart.animate([{opacity:0,translate:'0 0'},{opacity:1,offset:.25},{opacity:0,translate:'15% -100%'}],800).onfinish=()=>heart.remove()
+   }
+   return
+ }
  let best=Math.min(.57,Math.max(.34,21/unit)),id=-1
  board.paths.forEach((path,i)=>{
   if(removed.has(i))return
@@ -273,6 +287,9 @@ function tap(x,y){
   }
  })
  if(id<0)return
+ const [hx,hy]=board.paths[id].at(-1)
+ const angle=Math.atan2(hy-(board.n>>1),hx-(board.n>>1))
+ petMotion.pet.react('watch',Math.cos(angle),Math.sin(angle))
  const block=obstacle(id),hit=block>=0
  const distance=hit?block+.42:board.routes[id].length+board.paths[id].length+1
  motion={i:id,hit,distance,offset:0,elapsed:0,duration:hit?.46:Math.min(.7,.19+distance*.013),x,y}
@@ -304,7 +321,7 @@ function update(dt){
       document.body.append(tag)
       tag.animate([{transform:'translateY(0)'},{transform:'translateY(-55px)',opacity:0}],750).onfinish=()=>tag.remove()
     }
-    $('animal').animate(m.hit?[{rotate:'-8deg'},{rotate:'9deg'},{rotate:'0deg'}]:[{translate:'0 0'},{translate:'0 -10%'},{translate:'0 0'}],280)
+    petMotion.pet.react(m.hit?'bump':'win')
     hud();save()
     if(!state.lives)lost()
     else if(removed.size===board.paths.length)won()
@@ -319,7 +336,7 @@ function frame(now){
    state.left=Math.max(0,state.left-dt)
    if(prev!==Math.ceil(state.left)){hud();save()}
    if(!state.left)lost()
-   else {tickMaki(dt);update(dt)}
+   else {tickMaki(dt);update(dt);petMotion.tick(dt,!maki.hidden)}
  }
  requestAnimationFrame(frame)
 }
