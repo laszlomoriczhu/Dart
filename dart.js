@@ -84,7 +84,7 @@ $('records').insertAdjacentHTML('afterbegin',icon('cup','#ffbf26','#de8616'))
 $('rules').insertAdjacentHTML('afterbegin',icon('help','#469ed4'))
 $('pets').onclick=()=>info('Kisállataim · '+stats.rescued+'/50','<div id="grid">'+names.map((name,i)=>'<div>'+pet(i,i>=stats.rescued)+(i<stats.rescued?name:i+1)+ '</div>').join('')+'</div>')
 $('records').onclick=()=>info('Eredményeim',star+' Rekord · '+stats.best+' pont<p>Megmentett kisállatok · '+stats.rescued+'/50</p>'+(state?'Jelenlegi játék · '+points()+' pont':''))
-$('rules').onclick=()=>info('Hogyan játssz?',pet(0)+'<p>Koppints egy nyíl bármely részére! Ha a hegye előtt szabad az út a pálya széléig, kisiklik. Tüntesd el az összes nyilat, és megmented a kisállatot!</p><p>Minden nyílért a szint számának tízszeresét kapod. Egy ütközés egy szívedbe kerül. Ha elfogy az időd vagy mindhárom szíved, újra próbálkozhatsz.</p><p>Az izzó szintenként egyszer mutat egy jó lépést. Két ujjal vagy görgővel nagyíthatsz, húzással mozgathatod a pályát.</p>')
+$('rules').onclick=()=>info('Hogyan játssz?',pet(0)+'<p>Koppints egy nyíl bármely részére! Ha a hegye előtt szabad az út a pálya széléig, kisiklik. Tüntesd el az összes nyilat, és megmented a kisállatot!</p><p>Minden nyílért a szint számának tízszeresét kapod. Ugyanazért a hibás nyílért csak egyszer veszítesz szívet, amíg el nem távolítasz egy nyilat. Ha hiányzik egy szíved, figyeld a pálya közepét! Koppints Makira egy plusz életért. Minden új szintet három szívvel kezdesz. Ha elfogy az időd vagy mindhárom szíved, újra próbálkozhatsz.</p><p>Az izzó szintenként egyszer mutat egy jó lépést. Két ujjal vagy görgővel nagyíthatsz, húzással mozgathatod a pályát.</p>')
 function home(){
  mode='home';music();modal.close()
  $('game').hidden=true;$('home').hidden=false
@@ -103,7 +103,55 @@ function start(level,base,again=false){
 function save(){write('save',state)}
 function points(){return state.base+state.level*10*state.gone.length}
 function time(t){return [Math.floor(t/60),Math.floor(t%60)].map(n=>String(n).padStart(2,'0')).join(':')}
+const maki=$('maki')
+maki.querySelector('span').innerHTML=icon('heart','#ff244e','#a41036')
+function restMaki(){
+ state.makiWait=12+Math.random()*14
+ state.makiTime=0
+}
+function showMaki(visible){
+ maki.hidden=!visible
+ $('animal').style.visibility=visible?'hidden':'visible'
+ if(mode==='active')hud()
+}
+function tickMaki(dt){
+ if(state.lives>=3)return
+ if(state.makiTime>0){
+   state.makiTime-=dt
+   if(state.makiTime<=0){
+     restMaki()
+     showMaki(false)
+     save()
+   }
+ }else{
+   state.makiWait-=dt
+   if(state.makiWait<=0&&maki.querySelector('img').naturalWidth){
+     state.makiTime=7
+     showMaki(true)
+     save()
+   }
+ }
+}
+maki.onclick=()=>{
+ if(mode!=='active'||state.makiTime<=0||state.lives>=3)return
+ state.lives++
+ restMaki()
+ save();hud()
+ maki.classList.add('claimed')
+ $('lives').animate([{scale:1},{scale:1.2},{scale:1}],400)
+}
+maki.onanimationend=e=>{
+ if(e.animationName==='makiLeave'){
+   maki.classList.remove('claimed')
+   showMaki(false)
+ }
+}
 function enter(){
+ // Old saves only have the original fields. Keep their board, time and score.
+ state.penalties??=[]
+ if(state.makiWait==null)restMaki()
+ maki.classList.remove('claimed')
+ showMaki(state.makiTime>0&&state.lives<3)
  board=makeBoard(state.level,state.seed)
  removed=new Set(state.gone);motion=null;hinted=null
  $('home').hidden=true;$('game').hidden=false
@@ -114,7 +162,7 @@ function enter(){
  if(state.status==='won')won()
 }
 function hud(){
- caption.textContent=hinted!==null?'A zöld nyíl útja szabad!':state.level===1&&!removed.size?'Koppints egy szabad nyílra!':names[state.level-1]+' már várja, hogy kiszabadítsd!'
+ caption.textContent=state.makiTime>0?'Koppints Makira egy szívért!':hinted!==null?'A zöld nyíl útja szabad!':state.level===1&&!removed.size?'Koppints egy szabad nyílra!':names[state.level-1]+' már várja, hogy kiszabadítsd!'
  $('level').textContent=state.level+'. szint'
  $('lives').innerHTML=icon('heart').repeat(state.lives)+icon('heart','#decfd1').repeat(3-state.lives)
  $('clock').innerHTML=icon('clock')+time(Math.ceil(state.left))
@@ -142,10 +190,14 @@ function lost(){
 }
 function won(){
  const l=state.level,total=points()
+ state.finishLives??=state.lives
+ state.lives=3
+ showMaki(false)
+ hud()
  mode='won';state.status=l===50?'end':'won'
  stats.best=Math.max(stats.best,total);stats.rescued=Math.max(stats.rescued,l)
  write('stats',stats);save();music();fx('win')
- show(l===50?'Mind az 50 kisállat szabad!':'Sikerült!',pet(l-1)+'<h2>'+names[l-1]+' szabad!</h2>'+star.repeat(state.lives)+'<p>'+removed.size+' nyíl · '+time(duration(l)-state.left)+' · '+state.lives+' szív<br>+'+(total-state.base)+' pont</p>Összesen '+total+' pont',[[l===50?'Új játék':'Következő szint',()=>l===50?start(1,0):start(l+1,total)],['Főmenü',home]],home)
+ show(l===50?'Mind az 50 kisállat szabad!':'Sikerült!',pet(l-1)+'<h2>'+names[l-1]+' szabad!</h2>'+star.repeat(state.finishLives)+'<p>'+removed.size+' nyíl · '+time(duration(l)-state.left)+' · '+state.finishLives+' szív maradt<br>+'+(total-state.base)+' pont</p>Összesen '+total+' pont',[[l===50?'Új játék':'Következő szint',()=>l===50?start(1,0):start(l+1,total)],['Főmenü',home]],home)
  modal.querySelector('.pet').animate([{transform:'scale(.3)'},{transform:'scale(1.13) rotate(9deg)'},{transform:'none'}],600)
  for(let i=0;i<42;i++){
   const bit=document.createElement('span')
@@ -175,7 +227,7 @@ function draw(){
  const max=side*(scale-1)/2
  pan=pan.map(a=>Math.min(max,Math.max(-max,a)))
  const center=pan.map(a=>a+side/2),mid=board.n>>1
- Object.assign($('animal').style,{left:center[0]+'px',top:center[1]+'px',width:unit*(2*board.r+1)+'px'})
+ for(const item of [$('animal'),maki])Object.assign(item.style,{left:center[0]+'px',top:center[1]+'px',width:unit*(2*board.r+1)+'px'})
  const ratio=canvas.width/side
  ctx.resetTransform();ctx.clearRect(0,0,canvas.width,canvas.height)
  ctx.scale(ratio,ratio);ctx.translate(...center);ctx.scale(unit,unit);ctx.translate(-mid,-mid)
@@ -235,8 +287,13 @@ function update(dt){
   if(m.hit&&p>=.48&&!m.bump){fx('oops');m.bump=true}
   if(p===1){
     motion=null
-    if(m.hit)state.lives--
-    else{
+    if(m.hit){
+      if(!state.penalties.includes(m.i)){
+        state.penalties.push(m.i)
+        state.lives--
+      }
+    }else{
+      state.penalties=[]
       removed.add(m.i);state.gone.push(m.i)
       if(hinted===m.i)hinted=null
       const tag=document.createElement('span')
@@ -262,7 +319,7 @@ function frame(now){
    state.left=Math.max(0,state.left-dt)
    if(prev!==Math.ceil(state.left)){hud();save()}
    if(!state.left)lost()
-   else update(dt)
+   else {tickMaki(dt);update(dt)}
  }
  requestAnimationFrame(frame)
 }
