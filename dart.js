@@ -27,6 +27,10 @@ function write(key,value){
  catch{if(!warned){warned=true;alert('A böngésző nem engedi a mentést. Az állás csak a lap bezárásáig marad meg.')}}
 }
 let state=read('save',null),prefs=read('settings',{music:true,fx:true}),stats=read('stats',{best:0,rescued:0})
+// Keep one untouched local restore point from before the difficulty update.
+if(state&&!state.layout&&!read('beforeDifficulty',null)){
+ write('beforeDifficulty',{save:state,stats,settings:prefs})
+}
 let mode='home',board,removed,motion,hinted,last,returnTo,scale=1,pan=[0,0],side=1,unit=1
 const caption=document.createElement('div')
 caption.id='caption'
@@ -97,7 +101,10 @@ function home(){
 $('fresh').onclick=()=>show('Új játék?','A mostani játékállás elvész. A rekordod és a kisállataid megmaradnak.',[['Új játék',()=>start(1,0)],['Mégsem',home]],home)
 function duration(l){return 60*(l<=5?3+(l-1)*.5:l<=10?5+(l-5)*.6:Math.round(l*.8))}
 function start(level,base,again=false){
- state={level,base,seed:again?state.seed:crypto.getRandomValues(new Uint32Array(1))[0],used:again&&state.used,lives:3,left:duration(level),gone:[],status:'active'}
+ const seed=again?state.seed:crypto.getRandomValues(new Uint32Array(1))[0]
+ // A retry preserves the exact saved board, including pre-update levels.
+ const layout=again?state.layout:newLayout(level,seed)
+ state={level,base,seed,layout,used:again&&state.used,lives:3,left:duration(level),gone:[],status:'active'}
  enter();save()
 }
 function save(){write('save',state)}
@@ -152,7 +159,7 @@ function enter(){
  if(state.makiWait==null)restMaki()
  maki.classList.remove('claimed')
  showMaki(state.makiTime>0&&state.lives<3)
- board=makeBoard(state.level,state.seed)
+ board=state.layout?analyze(state.layout):makeBoard(state.level,state.seed)
  removed=new Set(state.gone);motion=null;hinted=null
  $('home').hidden=true;$('game').hidden=false
  $('settings').classList.add('playing')
