@@ -31,6 +31,10 @@ let state=read('save',null),prefs=read('settings',{music:true,fx:true}),stats=re
 if(state&&!state.layout&&!read('beforeDifficulty',null)){
  write('beforeDifficulty',{save:state,stats,settings:prefs})
 }
+// Keep a separate restore point for the last pre-diagonal game.
+if(state&&state.layout?.version!==3&&!read('beforeDiagonals',null)){
+ write('beforeDiagonals',{save:state,stats,settings:prefs})
+}
 let mode='home',board,removed,motion,hinted,last,returnTo,scale=1,pan=[0,0],side=1,unit=1
 const caption=document.createElement('div')
 caption.id='caption'
@@ -88,7 +92,7 @@ $('records').insertAdjacentHTML('afterbegin',icon('cup','#ffbf26','#de8616'))
 $('rules').insertAdjacentHTML('afterbegin',icon('help','#469ed4'))
 $('pets').onclick=()=>info('Kisállataim · '+stats.rescued+'/50','<div id="grid">'+names.map((name,i)=>'<div>'+pet(i,i>=stats.rescued)+(i<stats.rescued?name:i+1)+ '</div>').join('')+'</div>')
 $('records').onclick=()=>info('Eredményeim',star+' Rekord · '+stats.best+' pont<p>Megmentett kisállatok · '+stats.rescued+'/50</p>'+(state?'Jelenlegi játék · '+points()+' pont':''))
-$('rules').onclick=()=>info('Hogyan játssz?',pet(0)+'<p>Koppints egy nyíl bármely részére! Ha a hegye előtt szabad az út a pálya széléig, kisiklik. Tüntesd el az összes nyilat, és megmented a kisállatot!</p><p>Minden nyílért a szint számának tízszeresét kapod. Ugyanazért a hibás nyílért csak egyszer veszítesz szívet, amíg el nem távolítasz egy nyilat. Ha hiányzik egy szíved, figyeld a pálya közepét! Koppints Makira egy plusz életért. Minden új szintet három szívvel kezdesz. Ha elfogy az időd vagy mindhárom szíved, újra próbálkozhatsz.</p><p>Az izzó szintenként egyszer mutat egy jó lépést. Két ujjal vagy görgővel nagyíthatsz, húzással mozgathatod a pályát.</p>')
+$('rules').onclick=()=>info('Hogyan játssz?',pet(0)+'<p>Koppints egy nyíl bármely részére! Ha a hegye előtt szabad az út a pálya széléig, kisiklik. A 4. szinttől átlósan is indulhatnak a nyilak. Ha az útjuk két pont között keresztez egy másik nyilat, az is akadály. A korona az ötödik szintenként érkező kihívást jelöli.</p><p>Tüntesd el az összes nyilat, és megmented a kisállatot!</p><p>Minden nyílért a szint számának tízszeresét kapod. Ugyanazért a hibás nyílért csak egyszer veszítesz szívet, amíg el nem távolítasz egy nyilat. Ha hiányzik egy szíved, figyeld a pálya közepét! Koppints Makira egy plusz életért. Minden új szintet három szívvel kezdesz. Ha elfogy az időd vagy mindhárom szíved, újra próbálkozhatsz.</p><p>Az izzó szintenként egyszer mutat egy jó lépést. Két ujjal vagy görgővel nagyíthatsz, húzással mozgathatod a pályát.</p>')
 function home(){
  mode='home';music();modal.close()
  $('game').hidden=true;$('home').hidden=false
@@ -159,7 +163,17 @@ function enter(){
  if(state.makiWait==null)restMaki()
  maki.classList.remove('claimed')
  showMaki(state.makiTime>0&&state.lives<3)
- board=state.layout?analyze(state.layout):makeBoard(state.level,state.seed)
+ // Layout-less saves use the original seed. Existing orthogonal layouts
+ // keep their original solver, arrow ids, hints and collision distances.
+ board=state.layout?.version===3?inspectLayout(state.layout):
+   state.layout?analyze(state.layout):makeBoard(state.level,state.seed)
+ if(board.version===3&&state.level>=4){
+   const dots=new Path2D()
+   for(let y=0;y<board.n;y++)for(let x=0;x<board.n;x++){
+     dots.moveTo(x+.047,y);dots.arc(x,y,.047,0,Math.PI*2)
+   }
+   board.dots=dots
+ }
  removed=new Set(state.gone);motion=null;hinted=null
  $('home').hidden=true;$('game').hidden=false
  $('settings').classList.add('playing')
@@ -173,6 +187,9 @@ function enter(){
 function hud(){
  caption.textContent=state.makiTime>0?'Koppints Makira egy szívért!':hinted!==null?'A zöld nyíl útja szabad!':state.level===1&&!removed.size?'Koppints egy szabad nyílra!':names[state.level-1]+' már várja, hogy kiszabadítsd!'
  $('level').textContent=state.level+'. szint'
+ if(board.version===3&&state.level%5===0){
+   $('level').insertAdjacentHTML('beforeend','<svg class="crown" role="img" aria-label="Kihíváspálya" viewBox="0 0 28 24"><title>Kihíváspálya</title><path d="M3 6L9 12L14 3L19 12L25 6L22 21H6Z" fill="#ffce39" stroke="#ad591c" stroke-width="1.8" stroke-linejoin="round"/><path d="M7 17H21" stroke="#fff9b0" stroke-width="2"/><circle cx="14" cy="12" r="2" fill="#f35a76"/></svg>')
+ }
  $('lives').innerHTML=icon('heart').repeat(state.lives)+icon('heart','#decfd1').repeat(3-state.lives)
  $('clock').innerHTML=icon('clock')+time(Math.ceil(state.left))
  $('clock').classList.toggle('low',state.left<=30)
@@ -240,16 +257,24 @@ function draw(){
  const ratio=canvas.width/side
  ctx.resetTransform();ctx.clearRect(0,0,canvas.width,canvas.height)
  ctx.scale(ratio,ratio);ctx.translate(...center);ctx.scale(unit,unit);ctx.translate(-mid,-mid)
+ if(board.dots){ctx.fillStyle='#deded9';ctx.fill(board.dots)}
  ctx.lineJoin=ctx.lineCap='round'
  ctx.lineWidth=Math.max(.13,Math.min(.2,2/unit))
  board.paths.forEach((path,i)=>{
    if(removed.has(i))return
    const moving=motion?.i===i
    const shift=moving?motion.offset:0
-   const [x,y]=path.at(-1),[u,v]=path.at(-2),dx=x-u,dy=y-v
+   const [x,y]=path.at(-1),[u,v]=path.at(-2),step=Math.hypot(x-u,y-v)
+   const dx=(x-u)/step,dy=(y-v)/step
    const hx=x+dx*shift,hy=y+dy*shift
-   const k=Math.min(path.length-2,Math.floor(shift)),t=shift-k
-   const [a,b]=path[k],[c,d]=path[k+1]
+   // Advance both ends by the same physical distance, including 45° turns.
+   let k=0,remainingLength=shift
+   while(k<path.length-2&&remainingLength>0){
+     const length=Math.hypot(path[k+1][0]-path[k][0],path[k+1][1]-path[k][1])
+     if(remainingLength<length)break
+     remainingLength-=length;k++
+   }
+   const [a,b]=path[k],[c,d]=path[k+1],t=remainingLength/Math.hypot(c-a,d-b)
    ctx.strokeStyle=ctx.fillStyle=moving&&motion.hit?'#f34357':hinted===i?'#10ab63':'#101014'
    ctx.beginPath();ctx.moveTo(a+(c-a)*t,b+(d-b)*t)
    for(let j=k+1;j<path.length-1;j++)ctx.lineTo(...path[j])
@@ -289,7 +314,9 @@ function tap(x,y){
   if(removed.has(i))return
   for(let j=1;j<path.length;j++){
     const [a,b]=path[j-1],[c,d]=path[j]
-    const distance=Math.hypot(Math.max(0,Math.min(a,c)-gx,gx-Math.max(a,c)),Math.max(0,Math.min(b,d)-gy,gy-Math.max(b,d)))
+    const vx=c-a,vy=d-b
+    const t=Math.max(0,Math.min(1,((gx-a)*vx+(gy-b)*vy)/(vx*vx+vy*vy)))
+    const distance=Math.hypot(gx-a-t*vx,gy-b-t*vy)
     if(distance<best){best=distance;id=i}
   }
  })
@@ -298,7 +325,10 @@ function tap(x,y){
  const angle=Math.atan2(hy-(board.n>>1),hx-(board.n>>1))
  petMotion.pet.react('watch',Math.cos(angle),Math.sin(angle))
  const block=obstacle(id),hit=block>=0
- const distance=hit?block+.42:board.routes[id].length+board.paths[id].length+1
+ const p=board.paths[id],step=Math.hypot(hx-p.at(-2)[0],hy-p.at(-2)[1])
+ const body=p.slice(1).reduce((sum,[x,y],j)=>sum+Math.hypot(x-p[j][0],y-p[j][1]),0)
+ const distance=hit?Math.max(.15,(board.distances?.[id][block]??block+1)*step-.58):
+   body+step*((board.distances?.[id].at(-1)??board.routes[id].length)+2)
  motion={i:id,hit,distance,offset:0,elapsed:0,duration:hit?.46:Math.min(.7,.19+distance*.013),x,y}
  if(!hit)fx('go')
 }
